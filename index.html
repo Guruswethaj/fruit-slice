@@ -508,28 +508,30 @@
         playWhoosh(speed = 1) {
           if (this.muted || !this.ctx) return;
           const now = this.ctx.currentTime;
-          if (now - this.lastWhoosh < 0.09) return;
+          if (now - this.lastWhoosh < 0.085) return;
           this.lastWhoosh = now;
 
-          const bufferSize = this.ctx.sampleRate * 0.09;
+          const dur = 0.075;
+          const bufferSize = Math.floor(this.ctx.sampleRate * dur);
           const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
           const data = buffer.getChannelData(0);
           for (let i = 0; i < bufferSize; i++) {
-            data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+            const env = Math.sin((i / bufferSize) * Math.PI);
+            data[i] = (Math.random() * 2 - 1) * env;
           }
           const noise = this.ctx.createBufferSource();
           noise.buffer = buffer;
 
           const filter = this.ctx.createBiquadFilter();
           filter.type = 'bandpass';
-          const baseFreq = Math.min(2200, 650 + speed * 14);
+          const baseFreq = Math.min(2600, 900 + speed * 16);
           filter.frequency.setValueAtTime(baseFreq, now);
-          filter.frequency.exponentialRampToValueAtTime(baseFreq * 0.35, now + 0.09);
-          filter.Q.value = 1.6;
+          filter.frequency.exponentialRampToValueAtTime(baseFreq * 0.4, now + dur);
+          filter.Q.value = 1.2;
 
           const gain = this.ctx.createGain();
-          gain.gain.setValueAtTime(0.08, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+          gain.gain.setValueAtTime(0.055, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
           noise.connect(filter);
           filter.connect(gain);
@@ -540,46 +542,64 @@
           if (this.muted || !this.ctx) return;
           const now = this.ctx.currentTime;
 
-          // Juicy splat noise burst
-          const bufferSize = Math.floor(this.ctx.sampleRate * 0.075);
-          const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-          const data = buffer.getChannelData(0);
-          for (let i = 0; i < bufferSize; i++) {
-            data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.5);
+          // 1. Crisp blade snap (high-frequency swept bandpass noise)
+          const cutDur = 0.045;
+          const cutBuf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * cutDur), this.ctx.sampleRate);
+          const cutData = cutBuf.getChannelData(0);
+          for (let i = 0; i < cutData.length; i++) {
+            cutData[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / cutData.length, 2.2);
           }
-          const noise = this.ctx.createBufferSource();
-          noise.buffer = buffer;
+          const cutSrc = this.ctx.createBufferSource();
+          cutSrc.buffer = cutBuf;
+          const cutFilter = this.ctx.createBiquadFilter();
+          cutFilter.type = 'bandpass';
+          cutFilter.frequency.setValueAtTime(3400, now);
+          cutFilter.frequency.exponentialRampToValueAtTime(1100, now + cutDur);
+          cutFilter.Q.value = 2.0;
+          const cutGain = this.ctx.createGain();
+          cutGain.gain.setValueAtTime(0.22, now);
+          cutGain.gain.exponentialRampToValueAtTime(0.001, now + cutDur);
+          cutSrc.connect(cutFilter);
+          cutFilter.connect(cutGain);
+          cutGain.connect(this.ctx.destination);
+          cutSrc.start(now);
 
-          const filter = this.ctx.createBiquadFilter();
-          filter.type = 'lowpass';
-          filter.frequency.setValueAtTime(1400, now);
-          filter.frequency.exponentialRampToValueAtTime(300, now + 0.075);
+          // 2. Juicy wet fruit squelch (resonant swept noise burst)
+          const splatDelay = 0.015;
+          const splatDur = 0.095;
+          const splatBuf = this.ctx.createBuffer(1, Math.floor(this.ctx.sampleRate * splatDur), this.ctx.sampleRate);
+          const splatData = splatBuf.getChannelData(0);
+          for (let i = 0; i < splatData.length; i++) {
+            const t = i / splatData.length;
+            splatData[i] = (Math.random() * 2 - 1) * Math.sin(t * Math.PI) * Math.pow(1 - t, 1.3);
+          }
+          const splatSrc = this.ctx.createBufferSource();
+          splatSrc.buffer = splatBuf;
+          const splatFilter = this.ctx.createBiquadFilter();
+          splatFilter.type = 'bandpass';
+          splatFilter.frequency.setValueAtTime(950, now + splatDelay);
+          splatFilter.frequency.exponentialRampToValueAtTime(280, now + splatDelay + splatDur);
+          splatFilter.Q.value = 3.2;
+          const splatGain = this.ctx.createGain();
+          splatGain.gain.setValueAtTime(0.26, now + splatDelay);
+          splatGain.gain.exponentialRampToValueAtTime(0.001, now + splatDelay + splatDur);
+          splatSrc.connect(splatFilter);
+          splatFilter.connect(splatGain);
+          splatGain.connect(this.ctx.destination);
+          splatSrc.start(now + splatDelay);
 
-          const ngain = this.ctx.createGain();
-          ngain.gain.setValueAtTime(0.14, now);
-          ngain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
-
-          noise.connect(filter);
-          filter.connect(ngain);
-          ngain.connect(this.ctx.destination);
-          noise.start(now);
-
-          // Rising-pitch chime (+0.5 semitones per combo)
-          const semitones = Math.min(24, Math.max(0, combo - 1)) * 0.5;
-          const freq = 392 * Math.pow(2, semitones / 12);
-          const osc = this.ctx.createOscillator();
-          const ogain = this.ctx.createGain();
-          osc.type = 'triangle';
-          osc.frequency.setValueAtTime(freq, now);
-          osc.frequency.exponentialRampToValueAtTime(freq * 1.18, now + 0.11);
-
-          ogain.gain.setValueAtTime(0.14, now);
-          ogain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-
-          osc.connect(ogain);
-          ogain.connect(this.ctx.destination);
-          osc.start(now);
-          osc.stop(now + 0.15);
+          // 3. Soft fleshy thump (no synth beep!)
+          const thumpOsc = this.ctx.createOscillator();
+          const thumpGain = this.ctx.createGain();
+          thumpOsc.type = 'sine';
+          thumpOsc.frequency.setValueAtTime(160 + Math.min(8, combo) * 6, now);
+          thumpOsc.frequency.exponentialRampToValueAtTime(52, now + 0.06);
+          thumpGain.gain.setValueAtTime(0.14, now);
+          thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+          thumpOsc.connect(thumpGain);
+          thumpGain.connect(this.ctx.destination);
+          thumpOsc.start(now);
+          thumpOsc.stop(now + 0.07);
         }
         playPerfect() {
           if (this.muted || !this.ctx) return;
