@@ -1,0 +1,2165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BLADE FLOW — Updated Fruit Slicing Arcade</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #0b0f19;
+      font-family: 'Inter', system-ui, sans-serif;
+      color: #f8fafc;
+      touch-action: none;
+    }
+    .font-display {
+      font-family: 'Outfit', 'Inter', sans-serif;
+    }
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: crosshair;
+      touch-action: none;
+    }
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.78);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #f43f5e 0%, #f97316 50%, #eab308 100%);
+      box-shadow: 0 8px 28px rgba(244, 63, 94, 0.45);
+      transition: transform 0.14s ease, box-shadow 0.14s ease, filter 0.14s ease;
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px) scale(1.02);
+      filter: brightness(1.08);
+      box-shadow: 0 12px 34px rgba(244, 63, 94, 0.6);
+    }
+    .btn-primary:active {
+      transform: translateY(1px) scale(0.98);
+    }
+    .choice-card {
+      background: rgba(30, 41, 59, 0.65);
+      border: 1.5px solid rgba(255, 255, 255, 0.1);
+      transition: all 0.16s ease;
+      cursor: pointer;
+    }
+    .choice-card:hover {
+      border-color: rgba(255, 255, 255, 0.3);
+      background: rgba(51, 65, 85, 0.75);
+    }
+    .choice-card.active {
+      border-color: #38bdf8;
+      background: rgba(14, 165, 233, 0.18);
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.25);
+    }
+    .choice-card.active-warm {
+      border-color: #f97316;
+      background: rgba(249, 115, 22, 0.18);
+      box-shadow: 0 0 20px rgba(249, 115, 22, 0.25);
+    }
+    @keyframes pulse-glow {
+      0%, 100% { transform: scale(1); filter: brightness(1); }
+      50% { transform: scale(1.05); filter: brightness(1.25); }
+    }
+    .fever-pulse {
+      animation: pulse-glow 0.65s infinite ease-in-out;
+    }
+    .vignette-overlay {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      transition: opacity 0.35s ease, box-shadow 0.35s ease;
+      z-index: 5;
+    }
+  </style>
+</head>
+<body>
+  <!-- Fullscreen Game Canvas -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- Dynamic Screen Edge Vignette for Power-Ups & Fever -->
+  <div id="vignette" class="vignette-overlay opacity-0"></div>
+
+  <!-- In-Game HUD -->
+  <div id="hud" class="pointer-events-none fixed inset-0 z-10 hidden flex-col justify-between p-3 sm:p-5">
+    <!-- Top Row -->
+    <div class="flex items-start justify-between gap-2">
+      <!-- Left: Score & Best -->
+      <div class="flex flex-col gap-1">
+        <div class="flex items-baseline gap-2.5">
+          <span id="scoreDisplay" class="font-display text-3xl sm:text-5xl font-black tracking-tight text-white drop-shadow-[0_4px_12px_rgba(0,0,0,0.8)]">0</span>
+          <span id="multiplierBadge" class="hidden rounded-full bg-purple-600/90 px-2 py-0.5 text-xs font-black tracking-wider text-purple-100 shadow-lg">×3</span>
+        </div>
+        <div class="flex items-center gap-2 text-xs font-semibold text-slate-300/90 drop-shadow">
+          <span>BEST <strong id="bestDisplay" class="text-amber-300">0</strong></span>
+          <span class="text-slate-500">•</span>
+          <span id="hudModeLabel" class="uppercase tracking-wider text-sky-300">Classic</span>
+        </div>
+        <!-- Combo Badge -->
+        <div id="comboBadge" class="mt-1 hidden w-fit items-center gap-1.5 rounded-full border border-white/20 bg-slate-900/75 px-3 py-1 text-xs font-black tracking-wider backdrop-blur-md transition-transform">
+          <span id="comboTierIcon">⚔️</span>
+          <span id="comboText" class="text-amber-300">×5 COMBO</span>
+        </div>
+      </div>
+
+      <!-- Center: Order Rush Recipe Target OR Zen Timer -->
+      <div class="flex flex-col items-center gap-1.5">
+        <div id="timerBox" class="hidden rounded-full border border-white/15 bg-slate-900/75 px-4 py-1 text-lg sm:text-xl font-display font-extrabold tracking-wider text-white backdrop-blur-md shadow-lg">
+          90s
+        </div>
+        <div id="recipeBox" class="hidden items-center gap-2 sm:gap-3 rounded-2xl border border-amber-400/35 bg-slate-900/80 px-3 sm:px-4 py-1.5 backdrop-blur-md shadow-xl">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <!-- Right: Lives + Mute + Pause/Menu -->
+      <div class="flex flex-col items-end gap-2">
+        <div class="flex items-center gap-2">
+          <div id="livesBox" class="flex items-center gap-1 rounded-full border border-white/10 bg-slate-900/65 px-2.5 py-1 backdrop-blur-md">
+            <!-- Hearts rendered here -->
+          </div>
+          <button id="hudHelpBtn" title="How to Play" class="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-slate-900/75 text-sm font-black text-sky-300 hover:bg-slate-800 active:scale-95 transition">
+            ?
+          </button>
+          <button id="muteBtn" title="Toggle Sound" class="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-slate-900/75 text-base text-slate-200 hover:bg-slate-800 active:scale-95 transition">
+            🔊
+          </button>
+          <button id="menuBtn" title="Back to Menu" class="pointer-events-auto flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-slate-900/75 text-sm font-bold text-slate-200 hover:bg-slate-800 active:scale-95 transition">
+            ✕
+          </button>
+        </div>
+
+        <!-- Active Power-Up Pills -->
+        <div id="powerupPills" class="flex flex-wrap justify-end gap-1.5 max-w-[200px]">
+          <!-- Dynamic badges -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Row: Fever Meter -->
+    <div class="flex flex-col items-center gap-1 pb-1">
+      <div id="feverLabel" class="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.2em] text-slate-300/90 drop-shadow">
+        <span>⚡</span>
+        <span>Fever Meter</span>
+      </div>
+      <div class="relative h-3.5 w-60 sm:w-80 overflow-hidden rounded-full border border-white/20 bg-slate-950/75 p-0.5 shadow-xl backdrop-blur-md">
+        <div id="feverBar" class="h-full w-0 rounded-full bg-gradient-to-r from-cyan-400 via-fuchsia-500 to-amber-400 transition-all duration-150"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start Screen Overlay -->
+  <div id="startScreen" class="fixed inset-0 z-20 flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+    <div class="glass-panel relative w-full max-w-2xl rounded-3xl p-5 sm:p-7 text-center my-auto">
+      <!-- Top Sound Toggle -->
+      <button id="startMuteBtn" class="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-slate-800/80 text-base hover:bg-slate-700 transition">
+        🔊
+      </button>
+
+      <!-- Logo -->
+      <div class="mb-1 inline-flex items-center gap-2 rounded-full border border-rose-400/30 bg-rose-500/10 px-3 py-0.5 text-[11px] font-bold uppercase tracking-[0.2em] text-rose-300">
+        Updated Arcade Edition
+      </div>
+      <h1 class="font-display text-4xl sm:text-6xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-white to-amber-300 drop-shadow-sm">
+        BLADE FLOW
+      </h1>
+      <p class="mt-1 text-xs sm:text-sm text-slate-300">
+        Swipe fast. Chain combos to evolve your katana. Trigger <span class="text-fuchsia-300 font-semibold">Fever Mode</span>!
+      </p>
+
+      <!-- Mode Selector -->
+      <div class="mt-5 text-left">
+        <div class="mb-2 text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">1. Choose Game Mode</div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div class="choice-card active rounded-2xl p-3" data-mode="classic">
+            <div class="flex items-center justify-between">
+              <span class="font-display text-base font-extrabold text-white">Classic</span>
+              <span class="text-lg">❤️❤️❤️</span>
+            </div>
+            <p class="mt-1 text-[11px] leading-snug text-slate-300">3 lives. Miss fruit or slice bombs &amp; you lose a life unless shielded.</p>
+          </div>
+          <div class="choice-card rounded-2xl p-3" data-mode="zen">
+            <div class="flex items-center justify-between">
+              <span class="font-display text-base font-extrabold text-white">Zen Flow</span>
+              <span class="text-lg">🧘</span>
+            </div>
+            <p class="mt-1 text-[11px] leading-snug text-slate-300">90 seconds. No bombs. Pure high-combo flow and boss fruit waves.</p>
+          </div>
+          <div class="choice-card rounded-2xl p-3" data-mode="rush">
+            <div class="flex items-center justify-between">
+              <span class="font-display text-base font-extrabold text-white">Order Rush</span>
+              <span class="text-lg">🍹</span>
+            </div>
+            <p class="mt-1 text-[11px] leading-snug text-slate-300">Slice recipe targets for bonus time &amp; score. Wrong fruit resets streak!</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Blade Selector -->
+      <div class="mt-4 text-left">
+        <div class="mb-2 text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">2. Select Blade Perk</div>
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div class="choice-card active-warm rounded-2xl p-3" data-blade="steel">
+            <div class="flex items-center justify-between">
+              <span class="font-display text-sm font-extrabold text-white">Steel Katana</span>
+              <span class="text-lg">⚔️</span>
+            </div>
+            <p class="mt-1 text-[11px] leading-snug text-slate-300">Balanced crisp feel &amp; slightly wider Perfect Cut center bonus.</p>
+          </div>
+          <div class="choice-card rounded-2xl p-3" data-blade="magnet">
+            <div class="flex items-center justify-between">
+              <span class="font-display text-sm font-extrabold text-white">Magnet Blade</span>
+              <span class="text-lg">🧲</span>
+            </div>
+            <p class="mt-1 text-[11px] leading-snug text-slate-300">Gently pulls nearby fruits together for massive multi-slice combos.</p>
+          </div>
+          <div class="choice-card rounded-2xl p-3" data-blade="time">
+            <div class="flex items-center justify-between">
+              <span class="font-display text-sm font-extrabold text-white">Time Blade</span>
+              <span class="text-lg">⏳</span>
+            </div>
+            <p class="mt-1 text-[11px] leading-snug text-slate-300">Slows gravity briefly whenever you hit a 2+ fruit combo slice.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Legend -->
+      <div class="mt-4 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 rounded-2xl border border-white/10 bg-slate-900/55 px-3 py-2 text-[11px] text-slate-300">
+        <span>❄️ <b>Freeze</b> Slow-Mo</span>
+        <span>⭐ <b>Frenzy</b> Clear All</span>
+        <span>🛡️ <b>Shield</b> Block Bomb</span>
+        <span>🟣 <b>Cursed</b> Fast ×3</span>
+        <span>👑 <b>Boss</b> Multi-Slash</span>
+      </div>
+
+      <!-- Play Button -->
+      <div class="mt-5 flex flex-col items-center gap-2">
+        <div class="flex w-full sm:w-auto flex-col sm:flex-row items-center justify-center gap-2.5">
+          <button id="playBtn" class="btn-primary w-full sm:w-auto rounded-2xl px-12 py-3.5 font-display text-xl font-black tracking-wider text-white uppercase">
+            Start Slicing
+          </button>
+          <button id="startHelpBtn" class="w-full sm:w-auto rounded-2xl border border-sky-400/35 bg-sky-500/15 px-6 py-3.5 font-display text-base font-extrabold tracking-wide text-sky-200 hover:bg-sky-500/25 active:scale-95 transition">
+            ? How to Play
+          </button>
+        </div>
+        <div class="text-[11px] text-slate-400">
+          Best Score: <strong id="startBestDisplay" class="text-amber-300">0</strong> • Works with Mouse Drag &amp; Touch Swipe
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- How to Play Modal -->
+  <div id="howToPlayModal" class="fixed inset-0 z-30 hidden items-center justify-center bg-slate-950/75 p-3 sm:p-6 backdrop-blur-md">
+    <div id="howToPlayCard" class="glass-panel relative w-full max-w-2xl max-h-[90vh] flex flex-col rounded-3xl p-5 sm:p-6 text-left">
+      <!-- Header -->
+      <div class="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
+        <div>
+          <div class="text-[10px] font-bold uppercase tracking-[0.2em] text-sky-300">Quick Guide</div>
+          <h2 class="font-display text-2xl sm:text-3xl font-black text-white">How to Play</h2>
+        </div>
+        <button id="closeHelpBtn" title="Close" class="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-slate-800/80 text-sm font-bold text-slate-200 hover:bg-slate-700 active:scale-95 transition">
+          ✕
+        </button>
+      </div>
+
+      <!-- Tabs -->
+      <div class="mt-3 grid grid-cols-3 gap-2">
+        <button class="help-tab choice-card active rounded-xl px-2 py-2 text-center text-xs sm:text-sm font-bold text-white" data-tab="basics">
+          ⚔️ Basics
+        </button>
+        <button class="help-tab choice-card rounded-xl px-2 py-2 text-center text-xs sm:text-sm font-bold text-slate-300" data-tab="fruits">
+          🍉 Special Fruits
+        </button>
+        <button class="help-tab choice-card rounded-xl px-2 py-2 text-center text-xs sm:text-sm font-bold text-slate-300" data-tab="modes">
+          🎯 Perks &amp; Modes
+        </button>
+      </div>
+
+      <!-- Tab Panels -->
+      <div class="mt-4 flex-1 overflow-y-auto pr-1 space-y-3">
+        <!-- Tab 1: Basics & Controls -->
+        <div class="help-panel space-y-2.5" data-panel="basics">
+          <div class="rounded-2xl border border-white/10 bg-slate-900/65 p-3.5">
+            <div class="font-display text-sm font-extrabold text-white">🖱️ Controls &amp; Slicing</div>
+            <p class="mt-1 text-xs leading-relaxed text-slate-300">
+              Drag your <strong class="text-white">mouse</strong> or swipe your <strong class="text-white">finger</strong> across flying fruit to slice it in half. Chain slices together before the combo timer resets to build your streak and rising-pitch audio chime!
+            </p>
+          </div>
+          <div class="rounded-2xl border border-amber-400/25 bg-amber-500/10 p-3.5">
+            <div class="font-display text-sm font-extrabold text-amber-300">✨ Perfect Cut Bonus</div>
+            <p class="mt-1 text-xs leading-relaxed text-slate-200">
+              Slice close to the dead center of a fruit for golden sparks, a crisp chime, extra Fever charge, and <strong class="text-amber-300">2× points</strong>.
+            </p>
+          </div>
+          <div class="rounded-2xl border border-white/10 bg-slate-900/65 p-3.5">
+            <div class="font-display text-sm font-extrabold text-white mb-2">🌈 Combo Blade Evolution</div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+              <div class="rounded-xl border border-slate-400/30 bg-slate-800/70 p-2">
+                <div class="text-lg">⚔️</div>
+                <div class="text-xs font-extrabold text-sky-200">Steel</div>
+                <div class="text-[10px] text-slate-400">×1 – ×4</div>
+              </div>
+              <div class="rounded-xl border border-orange-400/35 bg-orange-500/15 p-2">
+                <div class="text-lg">🔥</div>
+                <div class="text-xs font-extrabold text-orange-300">Fire</div>
+                <div class="text-[10px] text-slate-300">×5 – ×9</div>
+              </div>
+              <div class="rounded-xl border border-sky-400/35 bg-sky-500/15 p-2">
+                <div class="text-lg">⚡</div>
+                <div class="text-xs font-extrabold text-sky-300">Lightning</div>
+                <div class="text-[10px] text-slate-300">×10 – ×19</div>
+              </div>
+              <div class="rounded-xl border border-fuchsia-400/40 bg-fuchsia-500/15 p-2">
+                <div class="text-lg">🌈</div>
+                <div class="text-xs font-extrabold text-fuchsia-300">Rainbow</div>
+                <div class="text-[10px] text-slate-300">×20+</div>
+              </div>
+            </div>
+          </div>
+          <div class="rounded-2xl border border-fuchsia-400/30 bg-fuchsia-500/10 p-3.5">
+            <div class="font-display text-sm font-extrabold text-fuchsia-300">⚡ Bullet-Time Fever Mode</div>
+            <p class="mt-1 text-xs leading-relaxed text-slate-200">
+              Slice fruit to fill the bottom <strong class="text-white">Fever Meter</strong>. At 100%, neon mode activates for 6 seconds—launching extra waves and turning every bomb into a harmless <strong class="text-amber-300">Golden Piñata (+50 pts)</strong>!
+            </p>
+          </div>
+        </div>
+
+        <!-- Tab 2: Special Fruits & Bosses -->
+        <div class="help-panel hidden grid grid-cols-1 sm:grid-cols-2 gap-2.5" data-panel="fruits">
+          <div class="rounded-2xl border border-sky-400/25 bg-sky-500/10 p-3">
+            <div class="font-display text-sm font-extrabold text-sky-200">❄️ Freeze Fruit</div>
+            <p class="mt-1 text-xs text-slate-300">Triggers 5 seconds of slow-motion so you can line up huge multi-slice combos.</p>
+          </div>
+          <div class="rounded-2xl border border-amber-400/25 bg-amber-500/10 p-3">
+            <div class="font-display text-sm font-extrabold text-amber-200">⭐ Frenzy Fruit</div>
+            <p class="mt-1 text-xs text-slate-300">Instantly auto-slices every other non-bomb fruit on screen in a chain reaction.</p>
+          </div>
+          <div class="rounded-2xl border border-emerald-400/25 bg-emerald-500/10 p-3">
+            <div class="font-display text-sm font-extrabold text-emerald-200">🛡️ Shield Fruit</div>
+            <p class="mt-1 text-xs text-slate-300">Blocks 1 bomb hit in Classic mode, saving a life with a shockwave burst.</p>
+          </div>
+          <div class="rounded-2xl border border-purple-400/25 bg-purple-500/10 p-3">
+            <div class="font-display text-sm font-extrabold text-purple-200">🟣 Cursed Fruit</div>
+            <p class="mt-1 text-xs text-slate-300">Speeds up gravity for 10 seconds in exchange for <strong class="text-purple-200">×3 score</strong> on all slices.</p>
+          </div>
+          <div class="rounded-2xl border border-yellow-400/30 bg-yellow-500/10 p-3">
+            <div class="font-display text-sm font-extrabold text-yellow-200">👑 Giant Boss Fruit</div>
+            <p class="mt-1 text-xs text-slate-300">Has an HP ring and takes multiple rapid slashes to defeat—bursts for +120 pts and 5 bonus mini-fruits!</p>
+          </div>
+          <div class="rounded-2xl border border-rose-400/30 bg-rose-500/10 p-3">
+            <div class="font-display text-sm font-extrabold text-rose-300">💣 Bomb &amp; 🎉 Piñata</div>
+            <p class="mt-1 text-xs text-slate-300">Avoid bombs (−1 life or −8s). During Fever Mode, they transform into safe Golden Piñatas worth +50 pts!</p>
+          </div>
+        </div>
+
+        <!-- Tab 3: Blade Perks & Modes -->
+        <div class="help-panel hidden space-y-3" data-panel="modes">
+          <div>
+            <div class="mb-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-400">Blade Perks</div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div class="rounded-2xl border border-white/10 bg-slate-900/65 p-3">
+                <div class="font-display text-sm font-extrabold text-white">⚔️ Steel Katana</div>
+                <p class="mt-1 text-[11px] text-slate-300">Wider center hitbox for easier 2× Perfect Cuts.</p>
+              </div>
+              <div class="rounded-2xl border border-white/10 bg-slate-900/65 p-3">
+                <div class="font-display text-sm font-extrabold text-white">🧲 Magnet Blade</div>
+                <p class="mt-1 text-[11px] text-slate-300">Gently pulls nearby fruits together for big combo lines.</p>
+              </div>
+              <div class="rounded-2xl border border-white/10 bg-slate-900/65 p-3">
+                <div class="font-display text-sm font-extrabold text-white">⏳ Time Blade</div>
+                <p class="mt-1 text-[11px] text-slate-300">Slows gravity briefly after any 2+ fruit multi-slice.</p>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="mb-1.5 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-400">Game Modes</div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div class="rounded-2xl border border-white/10 bg-slate-900/65 p-3">
+                <div class="font-display text-sm font-extrabold text-white">❤️ Classic</div>
+                <p class="mt-1 text-[11px] text-slate-300">3 lives. Missing fruit or slicing bombs costs a life unless shielded.</p>
+              </div>
+              <div class="rounded-2xl border border-white/10 bg-slate-900/65 p-3">
+                <div class="font-display text-sm font-extrabold text-white">🧘 Zen Flow</div>
+                <p class="mt-1 text-[11px] text-slate-300">90 seconds. No bombs—pure high-combo flow and boss waves.</p>
+              </div>
+              <div class="rounded-2xl border border-white/10 bg-slate-900/65 p-3">
+                <div class="font-display text-sm font-extrabold text-white">🍹 Order Rush</div>
+                <p class="mt-1 text-[11px] text-slate-300">Slice recipe targets for bonus time &amp; score. Wrong fruit resets streak.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer -->
+      <div class="mt-4 flex items-center justify-between gap-3 border-t border-white/10 pt-3">
+        <span id="pauseNotice" class="hidden text-xs font-semibold text-amber-300">⏸ Game paused while viewing guide</span>
+        <button id="gotItBtn" class="btn-primary ml-auto rounded-2xl px-8 py-2.5 font-display text-base font-black uppercase tracking-wider text-white">
+          Got It!
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over Screen Overlay -->
+  <div id="gameOverScreen" class="fixed inset-0 z-20 hidden items-center justify-center bg-slate-950/70 p-4 backdrop-blur-md">
+    <div class="glass-panel w-full max-w-md rounded-3xl p-6 sm:p-8 text-center">
+      <div id="gameOverReason" class="inline-flex items-center rounded-full border border-rose-400/35 bg-rose-500/15 px-3 py-0.5 text-xs font-bold uppercase tracking-widest text-rose-300">
+        Run Finished
+      </div>
+      <h2 class="mt-2 font-display text-4xl sm:text-5xl font-black text-white">Game Over</h2>
+
+      <div class="mt-5 grid grid-cols-2 gap-3 text-center">
+        <div class="rounded-2xl border border-white/10 bg-slate-900/65 p-3">
+          <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Score</div>
+          <div id="finalScore" class="mt-0.5 font-display text-3xl font-black text-white">0</div>
+        </div>
+        <div class="rounded-2xl border border-amber-400/25 bg-amber-500/10 p-3">
+          <div class="text-[10px] font-bold uppercase tracking-widest text-amber-300/80">Best</div>
+          <div id="finalBest" class="mt-0.5 font-display text-3xl font-black text-amber-300">0</div>
+        </div>
+        <div class="rounded-2xl border border-white/10 bg-slate-900/65 p-3">
+          <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Max Combo</div>
+          <div id="finalMaxCombo" class="mt-0.5 font-display text-2xl font-black text-sky-300">×0</div>
+        </div>
+        <div class="rounded-2xl border border-white/10 bg-slate-900/65 p-3">
+          <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Perfect Cuts</div>
+          <div id="finalPerfects" class="mt-0.5 font-display text-2xl font-black text-emerald-300">0</div>
+        </div>
+      </div>
+
+      <div class="mt-6 flex flex-col sm:flex-row gap-2.5">
+        <button id="retryBtn" class="btn-primary flex-1 rounded-2xl px-6 py-3 font-display text-lg font-black uppercase tracking-wider text-white">
+          Play Again
+        </button>
+        <button id="backToMenuBtn" class="rounded-2xl border border-white/15 bg-slate-800/80 px-6 py-3 font-display text-base font-bold text-slate-200 hover:bg-slate-700 active:scale-95 transition">
+          Menu
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // ============================================================
+      // 1. CANVAS & DPI SETUP
+      // ============================================================
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      let W = window.innerWidth;
+      let H = window.innerHeight;
+      let DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+      function resizeCanvas() {
+        W = window.innerWidth;
+        H = window.innerHeight;
+        DPR = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(W * DPR);
+        canvas.height = Math.floor(H * DPR);
+        canvas.style.width = W + 'px';
+        canvas.style.height = H + 'px';
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // ============================================================
+      // 2. WEB AUDIO API SYNTHESIZER (Zero external audio files)
+      // ============================================================
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.muted = false;
+          this.lastWhoosh = 0;
+        }
+        init() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+        toggleMute() {
+          this.muted = !this.muted;
+          return this.muted;
+        }
+        playWhoosh(speed = 1) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          if (now - this.lastWhoosh < 0.09) return;
+          this.lastWhoosh = now;
+
+          const bufferSize = this.ctx.sampleRate * 0.09;
+          const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+          }
+          const noise = this.ctx.createBufferSource();
+          noise.buffer = buffer;
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'bandpass';
+          const baseFreq = Math.min(2200, 650 + speed * 14);
+          filter.frequency.setValueAtTime(baseFreq, now);
+          filter.frequency.exponentialRampToValueAtTime(baseFreq * 0.35, now + 0.09);
+          filter.Q.value = 1.6;
+
+          const gain = this.ctx.createGain();
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+
+          noise.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.ctx.destination);
+          noise.start(now);
+        }
+        playSlice(combo = 1) {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+
+          // Juicy splat noise burst
+          const bufferSize = Math.floor(this.ctx.sampleRate * 0.075);
+          const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.5);
+          }
+          const noise = this.ctx.createBufferSource();
+          noise.buffer = buffer;
+
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(1400, now);
+          filter.frequency.exponentialRampToValueAtTime(300, now + 0.075);
+
+          const ngain = this.ctx.createGain();
+          ngain.gain.setValueAtTime(0.14, now);
+          ngain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+
+          noise.connect(filter);
+          filter.connect(ngain);
+          ngain.connect(this.ctx.destination);
+          noise.start(now);
+
+          // Rising-pitch chime (+0.5 semitones per combo)
+          const semitones = Math.min(24, Math.max(0, combo - 1)) * 0.5;
+          const freq = 392 * Math.pow(2, semitones / 12);
+          const osc = this.ctx.createOscillator();
+          const ogain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.exponentialRampToValueAtTime(freq * 1.18, now + 0.11);
+
+          ogain.gain.setValueAtTime(0.14, now);
+          ogain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+
+          osc.connect(ogain);
+          ogain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.15);
+        }
+        playPerfect() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          [1046.5, 1567.98].forEach((f, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(f, now + idx * 0.03);
+            gain.gain.setValueAtTime(0.12, now + idx * 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.03 + 0.28);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + idx * 0.03);
+            osc.stop(now + idx * 0.03 + 0.3);
+          });
+        }
+        playPowerup(kind = 'good') {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+          const notes = kind === 'fever'
+            ? [523.25, 659.25, 783.99, 1046.5]
+            : kind === 'cursed'
+              ? [220, 261.63, 311.13]
+              : [440, 554.37, 659.25];
+          notes.forEach((f, i) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(f, now + i * 0.055);
+            gain.gain.setValueAtTime(0.1, now + i * 0.055);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.055 + 0.36);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now + i * 0.055);
+            osc.stop(now + i * 0.055 + 0.38);
+          });
+        }
+        playExplosion() {
+          if (this.muted || !this.ctx) return;
+          const now = this.ctx.currentTime;
+
+          // Deep bass thump
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(140, now);
+          osc.frequency.exponentialRampToValueAtTime(28, now + 0.42);
+          gain.gain.setValueAtTime(0.28, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.46);
+
+          // Noise boom
+          const bufferSize = Math.floor(this.ctx.sampleRate * 0.35);
+          const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.3);
+          }
+          const noise = this.ctx.createBufferSource();
+          noise.buffer = buffer;
+          const filter = this.ctx.createBiquadFilter();
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(600, now);
+          filter.frequency.exponentialRampToValueAtTime(90, now + 0.35);
+          const ngain = this.ctx.createGain();
+          ngain.gain.setValueAtTime(0.25, now);
+          ngain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+          noise.connect(filter);
+          filter.connect(ngain);
+          ngain.connect(this.ctx.destination);
+          noise.start(now);
+        }
+      }
+      const sound = new SoundEngine();
+
+      // ============================================================
+      // 3. FRUIT DEFINITIONS
+      // ============================================================
+      const FRUIT_TYPES = {
+        watermelon: { name: 'Watermelon', color: '#ef4444', rind: '#16a34a', radius: 34, juice: '#f43f5e', emoji: '🍉' },
+        mango:      { name: 'Mango',      color: '#fbbf24', rind: '#f97316', radius: 29, juice: '#f59e0b', emoji: '🥭' },
+        strawberry: { name: 'Strawberry', color: '#f43f5e', rind: '#be123c', radius: 24, juice: '#fb7185', emoji: '🍓' },
+        orange:     { name: 'Orange',     color: '#fb923c', rind: '#ea580c', radius: 28, juice: '#fb923c', emoji: '🍊' },
+        kiwi:       { name: 'Kiwi',       color: '#84cc16', rind: '#713f12', radius: 26, juice: '#a3e635', emoji: '🥝' },
+        pineapple:  { name: 'Pineapple',  color: '#facc15', rind: '#ca8a04', radius: 33, juice: '#fde047', emoji: '🍍' },
+      };
+      const REGULAR_KEYS = Object.keys(FRUIT_TYPES);
+
+      // ============================================================
+      // 4. GAME STATE
+      // ============================================================
+      let state = 'menu'; // 'menu' | 'playing' | 'gameover'
+      let selectedMode = 'classic'; // 'classic' | 'zen' | 'rush'
+      let selectedBlade = 'steel';  // 'steel' | 'magnet' | 'time'
+
+      let score = 0;
+      let bestScore = Number(localStorage.getItem('blade_flow_best') || 0);
+      let lives = 3;
+      let timer = 90; // Zen / Order Rush
+      let combo = 0;
+      let maxCombo = 0;
+      let perfectCount = 0;
+      let lastSliceTime = 0;
+      let comboWindow = 1.15;
+
+      // Active Power-Up Timers
+      let freezeTimer = 0;
+      let cursedTimer = 0;
+      let feverTimer = 0;
+      let feverMeter = 0; // 0..100
+      let timeBladeSlow = 0;
+      let hasShield = false;
+
+      // Hit-Stop & Shake
+      let hitStop = 0;
+      let shakeIntensity = 0;
+
+      // Spawners
+      let spawnTimer = 0.8;
+      let bossCooldown = 26;
+      let rushStreak = 0;
+      let recipe = []; // [{ key, target, current }]
+
+      // Entities
+      let fruits = [];
+      let halves = [];
+      let particles = [];
+      let shockwaves = [];
+      let floatingTexts = [];
+      let ambientParticles = [];
+
+      // Blade Trail Points
+      let trail = [];
+      let isPointerDown = false;
+      let lastPointer = null;
+      let swipeBatchCount = 0;
+      let swipeBatchTimer = 0;
+      let isPaused = false;
+
+      // UI Elements
+      const startScreen = document.getElementById('startScreen');
+      const gameOverScreen = document.getElementById('gameOverScreen');
+      const howToPlayModal = document.getElementById('howToPlayModal');
+      const pauseNotice = document.getElementById('pauseNotice');
+      const hud = document.getElementById('hud');
+      const vignette = document.getElementById('vignette');
+      const scoreDisplay = document.getElementById('scoreDisplay');
+      const bestDisplay = document.getElementById('bestDisplay');
+      const startBestDisplay = document.getElementById('startBestDisplay');
+      const multiplierBadge = document.getElementById('multiplierBadge');
+      const hudModeLabel = document.getElementById('hudModeLabel');
+      const comboBadge = document.getElementById('comboBadge');
+      const comboTierIcon = document.getElementById('comboTierIcon');
+      const comboText = document.getElementById('comboText');
+      const timerBox = document.getElementById('timerBox');
+      const recipeBox = document.getElementById('recipeBox');
+      const livesBox = document.getElementById('livesBox');
+      const powerupPills = document.getElementById('powerupPills');
+      const feverBar = document.getElementById('feverBar');
+      const feverLabel = document.getElementById('feverLabel');
+      const muteBtn = document.getElementById('muteBtn');
+      const startMuteBtn = document.getElementById('startMuteBtn');
+
+      bestDisplay.textContent = bestScore;
+      startBestDisplay.textContent = bestScore;
+
+      // Init ambient sakura/ember background particles
+      for (let i = 0; i < 34; i++) {
+        ambientParticles.push({
+          x: Math.random() * W,
+          y: Math.random() * H,
+          r: 1.5 + Math.random() * 3,
+          vx: (Math.random() - 0.5) * 18,
+          vy: 14 + Math.random() * 26,
+          alpha: 0.15 + Math.random() * 0.35,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+
+      // ============================================================
+      // 5. UI EVENT HANDLERS
+      // ============================================================
+      document.querySelectorAll('[data-mode]').forEach(el => {
+        el.addEventListener('click', () => {
+          document.querySelectorAll('[data-mode]').forEach(c => c.classList.remove('active'));
+          el.classList.add('active');
+          selectedMode = el.dataset.mode;
+        });
+      });
+      document.querySelectorAll('[data-blade]').forEach(el => {
+        el.addEventListener('click', () => {
+          document.querySelectorAll('[data-blade]').forEach(c => c.classList.remove('active-warm'));
+          el.classList.add('active-warm');
+          selectedBlade = el.dataset.blade;
+        });
+      });
+
+      function syncMuteIcons() {
+        const icon = sound.muted ? '🔇' : '🔊';
+        muteBtn.textContent = icon;
+        startMuteBtn.textContent = icon;
+      }
+      muteBtn.addEventListener('click', () => { sound.init(); sound.toggleMute(); syncMuteIcons(); });
+      startMuteBtn.addEventListener('click', () => { sound.init(); sound.toggleMute(); syncMuteIcons(); });
+
+      // How to Play Modal Controls & Tabs
+      function openHowToPlay() {
+        if (state === 'playing') {
+          isPaused = true;
+          isPointerDown = false;
+          lastPointer = null;
+          pauseNotice.classList.remove('hidden');
+        } else {
+          pauseNotice.classList.add('hidden');
+        }
+        howToPlayModal.classList.remove('hidden');
+        howToPlayModal.classList.add('flex');
+      }
+
+      function closeHowToPlay() {
+        howToPlayModal.classList.add('hidden');
+        howToPlayModal.classList.remove('flex');
+        if (state === 'playing' && isPaused) {
+          isPaused = false;
+          lastTime = performance.now();
+        }
+      }
+
+      document.getElementById('startHelpBtn').addEventListener('click', openHowToPlay);
+      document.getElementById('hudHelpBtn').addEventListener('click', openHowToPlay);
+      document.getElementById('closeHelpBtn').addEventListener('click', closeHowToPlay);
+      document.getElementById('gotItBtn').addEventListener('click', closeHowToPlay);
+      howToPlayModal.addEventListener('click', (e) => {
+        if (e.target === howToPlayModal) closeHowToPlay();
+      });
+
+      document.querySelectorAll('.help-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          const target = tab.dataset.tab;
+          document.querySelectorAll('.help-tab').forEach(t => {
+            t.classList.remove('active', 'text-white');
+            t.classList.add('text-slate-300');
+          });
+          tab.classList.add('active', 'text-white');
+          tab.classList.remove('text-slate-300');
+
+          document.querySelectorAll('.help-panel').forEach(p => {
+            p.classList.toggle('hidden', p.dataset.panel !== target);
+          });
+        });
+      });
+
+      document.getElementById('playBtn').addEventListener('click', () => { sound.init(); startGame(); });
+      document.getElementById('retryBtn').addEventListener('click', () => { sound.init(); startGame(); });
+      document.getElementById('backToMenuBtn').addEventListener('click', showMenu);
+      document.getElementById('menuBtn').addEventListener('click', showMenu);
+
+      function showMenu() {
+        state = 'menu';
+        isPaused = false;
+        howToPlayModal.classList.add('hidden');
+        howToPlayModal.classList.remove('flex');
+        hud.classList.add('hidden');
+        hud.classList.remove('flex');
+        gameOverScreen.classList.add('hidden');
+        gameOverScreen.classList.remove('flex');
+        startScreen.classList.remove('hidden');
+        startBestDisplay.textContent = bestScore;
+        vignette.style.opacity = '0';
+      }
+
+      function generateRecipe() {
+        const pool = [...REGULAR_KEYS].sort(() => Math.random() - 0.5);
+        recipe = [
+          { key: pool[0], target: 2 + Math.floor(Math.random() * 2), current: 0 },
+          { key: pool[1], target: 2 + Math.floor(Math.random() * 2), current: 0 }
+        ];
+        renderRecipeHUD();
+      }
+
+      function renderRecipeHUD() {
+        if (selectedMode !== 'rush') {
+          recipeBox.classList.add('hidden');
+          recipeBox.classList.remove('flex');
+          return;
+        }
+        recipeBox.classList.remove('hidden');
+        recipeBox.classList.add('flex');
+        recipeBox.innerHTML = recipe.map(r => {
+          const info = FRUIT_TYPES[r.key];
+          const done = r.current >= r.target;
+          return `
+            <div class="flex items-center gap-1.5 rounded-xl px-2 py-0.5 ${done ? 'bg-emerald-500/25 border border-emerald-400/50' : 'bg-white/5 border border-white/10'}">
+              <span class="text-lg">${info.emoji}</span>
+              <span class="font-display text-sm font-black ${done ? 'text-emerald-300' : 'text-white'}">${r.current}/${r.target}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderLivesHUD() {
+        if (selectedMode === 'classic') {
+          livesBox.classList.remove('hidden');
+          livesBox.classList.add('flex');
+          let html = '';
+          for (let i = 0; i < 3; i++) {
+            html += `<span class="text-base ${i < lives ? 'opacity-100 scale-100' : 'opacity-25 grayscale scale-90'} transition">${i < lives ? '❤️' : '🖤'}</span>`;
+          }
+          if (hasShield) {
+            html += `<span class="ml-1 text-base drop-shadow-[0_0_8px_#10b981]" title="Shield Active">🛡️</span>`;
+          }
+          livesBox.innerHTML = html;
+        } else {
+          livesBox.classList.add('hidden');
+          livesBox.classList.remove('flex');
+        }
+      }
+
+      function startGame() {
+        state = 'playing';
+        isPaused = false;
+        howToPlayModal.classList.add('hidden');
+        howToPlayModal.classList.remove('flex');
+        score = 0;
+        lives = 3;
+        timer = selectedMode === 'zen' ? 90 : 60;
+        combo = 0;
+        maxCombo = 0;
+        perfectCount = 0;
+        rushStreak = 0;
+        freezeTimer = 0;
+        cursedTimer = 0;
+        feverTimer = 0;
+        feverMeter = 0;
+        timeBladeSlow = 0;
+        hasShield = false;
+        hitStop = 0;
+        shakeIntensity = 0;
+        spawnTimer = 0.5;
+        bossCooldown = 25;
+
+        fruits = [];
+        halves = [];
+        particles = [];
+        shockwaves = [];
+        floatingTexts = [];
+        trail = [];
+
+        startScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        gameOverScreen.classList.remove('flex');
+        hud.classList.remove('hidden');
+        hud.classList.add('flex');
+
+        hudModeLabel.textContent = selectedMode === 'classic' ? 'Classic' : selectedMode === 'zen' ? 'Zen Flow' : 'Order Rush';
+        scoreDisplay.textContent = '0';
+        bestDisplay.textContent = bestScore;
+
+        if (selectedMode === 'zen' || selectedMode === 'rush') {
+          timerBox.classList.remove('hidden');
+          timerBox.textContent = Math.ceil(timer) + 's';
+        } else {
+          timerBox.classList.add('hidden');
+        }
+
+        if (selectedMode === 'rush') generateRecipe();
+        else renderRecipeHUD();
+
+        renderLivesHUD();
+        updateFeverUI();
+      }
+
+      function endGame(reason = 'Run Finished') {
+        if (state === 'gameover') return;
+        state = 'gameover';
+        if (score > bestScore) {
+          bestScore = score;
+          localStorage.setItem('blade_flow_best', String(bestScore));
+        }
+        document.getElementById('gameOverReason').textContent = reason;
+        document.getElementById('finalScore').textContent = score;
+        document.getElementById('finalBest').textContent = bestScore;
+        document.getElementById('finalMaxCombo').textContent = '×' + maxCombo;
+        document.getElementById('finalPerfects').textContent = perfectCount;
+
+        hud.classList.add('hidden');
+        hud.classList.remove('flex');
+        gameOverScreen.classList.remove('hidden');
+        gameOverScreen.classList.add('flex');
+        vignette.style.opacity = '0';
+      }
+
+      // ============================================================
+      // 6. POINTER / TOUCH INPUT
+      // ============================================================
+      function getPointerPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      }
+
+      canvas.addEventListener('pointerdown', (e) => {
+        if (state !== 'playing' || isPaused) return;
+        sound.init();
+        isPointerDown = true;
+        const p = getPointerPos(e);
+        lastPointer = p;
+        trail.push({ x: p.x, y: p.y, life: 0.19, maxLife: 0.19 });
+        swipeBatchCount = 0;
+        swipeBatchTimer = 0.14;
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        if (!isPointerDown || state !== 'playing' || isPaused) return;
+        const p = getPointerPos(e);
+        if (lastPointer) {
+          const dx = p.x - lastPointer.x;
+          const dy = p.y - lastPointer.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 3) {
+            trail.push({ x: p.x, y: p.y, life: 0.19, maxLife: 0.19 });
+            if (dist > 14) sound.playWhoosh(dist);
+            checkSliceSegment(lastPointer.x, lastPointer.y, p.x, p.y, Math.atan2(dy, dx));
+            lastPointer = p;
+          }
+        } else {
+          lastPointer = p;
+        }
+      });
+
+      function endPointer() {
+        isPointerDown = false;
+        lastPointer = null;
+      }
+      canvas.addEventListener('pointerup', endPointer);
+      canvas.addEventListener('pointercancel', endPointer);
+      canvas.addEventListener('pointerleave', endPointer);
+
+      // ============================================================
+      // 7. SPAWNING LOGIC
+      // ============================================================
+      function spawnFruit(overrides = {}) {
+        const isBoss = overrides.isBoss || false;
+        const isSpecial = overrides.special || null;
+        const isBomb = overrides.isBomb || false;
+
+        let kind = overrides.kind || REGULAR_KEYS[Math.floor(Math.random() * REGULAR_KEYS.length)];
+        // In Order Rush, gently bias toward current recipe fruits
+        if (selectedMode === 'rush' && !isSpecial && !isBomb && !isBoss && Math.random() < 0.48 && recipe.length) {
+          const needed = recipe.filter(r => r.current < r.target);
+          if (needed.length) kind = needed[Math.floor(Math.random() * needed.length)].key;
+        }
+
+        const baseRadius = isBoss ? 68 : isBomb ? 28 : isSpecial ? 32 : (FRUIT_TYPES[kind].radius * (W < 500 ? 0.88 : 1.05));
+        const margin = Math.max(55, W * 0.12);
+        const x = overrides.x !== undefined ? overrides.x : (margin + Math.random() * Math.max(100, W - margin * 2));
+        const y = overrides.y !== undefined ? overrides.y : (H + baseRadius + 10);
+
+        const targetX = W * 0.25 + Math.random() * W * 0.5;
+        const flightTime = isBoss ? 1.85 : 1.35 + Math.random() * 0.3;
+        const gravity = 460;
+        const peakY = isBoss ? H * 0.28 : (H * 0.18 + Math.random() * H * 0.24);
+        const vy = overrides.vy !== undefined ? overrides.vy : -Math.sqrt(Math.max(100, 2 * gravity * (y - peakY)));
+        const vx = overrides.vx !== undefined ? overrides.vx : ((targetX - x) / (flightTime * 1.55));
+
+        fruits.push({
+          x, y, vx, vy,
+          r: baseRadius,
+          rot: Math.random() * Math.PI * 2,
+          vRot: (Math.random() - 0.5) * (isBoss ? 1.2 : 3.2),
+          kind,
+          isBomb,
+          isBoss,
+          bossHp: isBoss ? 6 : 1,
+          bossMaxHp: isBoss ? 6 : 1,
+          special: isSpecial, // 'freeze' | 'frenzy' | 'shield' | 'cursed' | null
+          hitCooldown: 0,
+          sliced: false,
+          hasEnteredScreen: false
+        });
+      }
+
+      function spawnWave() {
+        const isFever = feverTimer > 0;
+        const count = isFever
+          ? 2 + Math.floor(Math.random() * 3)
+          : 1 + Math.floor(Math.random() * (selectedMode === 'zen' ? 3 : 2));
+
+        for (let i = 0; i < count; i++) {
+          setTimeout(() => {
+            if (state !== 'playing') return;
+            spawnFruit();
+          }, i * (isFever ? 160 : 260));
+        }
+
+        // Chance for Bomb (Classic & Order Rush only; transforms to Piñata during Fever!)
+        if (selectedMode !== 'zen' && Math.random() < (isFever ? 0.4 : 0.22)) {
+          setTimeout(() => {
+            if (state === 'playing') spawnFruit({ isBomb: true });
+          }, 280);
+        }
+
+        // Chance for Special Power-Up Fruit
+        const spRoll = Math.random();
+        if (spRoll < 0.085) {
+          spawnFruit({ special: 'freeze' });
+        } else if (spRoll < 0.14) {
+          spawnFruit({ special: 'frenzy' });
+        } else if (spRoll < 0.19 && selectedMode === 'classic' && !hasShield) {
+          spawnFruit({ special: 'shield' });
+        } else if (spRoll < 0.24) {
+          spawnFruit({ special: 'cursed' });
+        }
+      }
+
+      // ============================================================
+      // 8. COLLISION & SLICING LOGIC
+      // ============================================================
+      function distPointToSegment(px, py, x1, y1, x2, y2) {
+        const l2 = (x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1);
+        if (l2 === 0) return Math.hypot(px - x1, py - y1);
+        let t = ((px - x1) * (x2 - x1) + (py - y1) * (y2 - y1)) / l2;
+        t = Math.max(0, Math.min(1, t));
+        return Math.hypot(px - (x1 + t * (x2 - x1)), py - (y1 + t * (y2 - y1)));
+      }
+
+      function checkSliceSegment(x1, y1, x2, y2, angle) {
+        for (let i = fruits.length - 1; i >= 0; i--) {
+          const f = fruits[i];
+          if (f.sliced || f.hitCooldown > 0) continue;
+          const d = distPointToSegment(f.x, f.y, x1, y1, x2, y2);
+          if (d <= f.r * 1.06) {
+            const isPerfect = d <= f.r * (selectedBlade === 'steel' ? 0.36 : 0.26);
+            sliceFruit(f, i, angle, isPerfect);
+          }
+        }
+      }
+
+      function addFloatingText(x, y, text, color = '#fff', size = 22) {
+        floatingTexts.push({ x, y, text, color, size, life: 0.9, maxLife: 0.9, vy: -70 });
+      }
+
+      function addJuiceParticles(x, y, color, count = 16, speed = 260) {
+        for (let i = 0; i < count; i++) {
+          const a = Math.random() * Math.PI * 2;
+          const sp = speed * (0.35 + Math.random() * 0.85);
+          particles.push({
+            x, y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp - 40,
+            r: 2.5 + Math.random() * 5,
+            color,
+            life: 0.45 + Math.random() * 0.35,
+            maxLife: 0.8
+          });
+        }
+      }
+
+      function addShockwave(x, y, color = '#38bdf8', maxR = 130) {
+        shockwaves.push({ x, y, r: 12, maxR, color, life: 0.38, maxLife: 0.38 });
+      }
+
+      function addScore(points) {
+        const mult = cursedTimer > 0 ? 3 : 1;
+        score += Math.round(points * mult);
+        scoreDisplay.textContent = score;
+        if (score > bestScore) {
+          bestScore = score;
+          bestDisplay.textContent = bestScore;
+        }
+      }
+
+      function sliceFruit(f, index, angle, isPerfect = false, fromFrenzy = false) {
+        // 1. BOMB (or Golden Piñata during Fever Mode!)
+        if (f.isBomb) {
+          if (feverTimer > 0) {
+            f.sliced = true;
+            fruits.splice(index, 1);
+            sound.playPerfect();
+            addJuiceParticles(f.x, f.y, '#facc15', 26, 360);
+            addShockwave(f.x, f.y, '#facc15', 140);
+            addScore(50);
+            addFloatingText(f.x, f.y - 10, 'PIÑATA +50!', '#fde047', 26);
+            return;
+          }
+          if (hasShield) {
+            hasShield = false;
+            f.sliced = true;
+            fruits.splice(index, 1);
+            sound.playExplosion();
+            addJuiceParticles(f.x, f.y, '#10b981', 28, 320);
+            addShockwave(f.x, f.y, '#10b981', 150);
+            addFloatingText(f.x, f.y, 'SHIELDED!', '#6ee7b7', 28);
+            shakeIntensity = 12;
+            renderLivesHUD();
+            return;
+          }
+          f.sliced = true;
+          fruits.splice(index, 1);
+          sound.playExplosion();
+          addJuiceParticles(f.x, f.y, '#f97316', 32, 380);
+          addShockwave(f.x, f.y, '#ef4444', 180);
+          shakeIntensity = 20;
+          hitStop = 0.06;
+          combo = 0;
+
+          if (selectedMode === 'classic') {
+            lives--;
+            renderLivesHUD();
+            addFloatingText(f.x, f.y, 'BOOM! -1 LIFE', '#f87171', 28);
+            if (lives <= 0) endGame('Sliced a Bomb!');
+          } else {
+            timer = Math.max(0, timer - 8);
+            addFloatingText(f.x, f.y, 'BOOM! -8s', '#f87171', 28);
+          }
+          return;
+        }
+
+        // 2. GIANT BOSS FRUIT (Takes multiple slashes!)
+        if (f.isBoss) {
+          f.bossHp--;
+          f.hitCooldown = 0.16;
+          sound.playSlice(combo + 2);
+          addJuiceParticles(f.x, f.y, FRUIT_TYPES[f.kind].juice, 14, 240);
+          shakeIntensity = Math.max(shakeIntensity, 6);
+          addScore(15);
+
+          if (f.bossHp > 0) {
+            addFloatingText(f.x, f.y - f.r * 0.4, `HIT! ${f.bossHp}`, '#fde047', 22);
+            return;
+          }
+          // Boss Defeated!
+          f.sliced = true;
+          fruits.splice(index, 1);
+          sound.playExplosion();
+          sound.playPowerup('fever');
+          hitStop = 0.055;
+          shakeIntensity = 16;
+          addShockwave(f.x, f.y, '#facc15', 220);
+          addJuiceParticles(f.x, f.y, FRUIT_TYPES[f.kind].juice, 42, 420);
+          addScore(120);
+          addFloatingText(f.x, f.y, 'BOSS KO! +120', '#fde047', 30);
+          // Burst of bonus mini-fruits
+          for (let b = 0; b < 5; b++) {
+            const ba = (Math.PI * 2 / 5) * b - Math.PI / 2;
+            spawnFruit({
+              x: f.x,
+              y: f.y,
+              vx: Math.cos(ba) * 240,
+              vy: -280 - Math.random() * 140
+            });
+          }
+          return;
+        }
+
+        // Remove regular / special fruit
+        f.sliced = true;
+        fruits.splice(index, 1);
+
+        // Update Combo
+        const nowSec = performance.now() / 1000;
+        if (nowSec - lastSliceTime <= comboWindow || fromFrenzy) {
+          combo++;
+        } else {
+          combo = 1;
+        }
+        lastSliceTime = nowSec;
+        if (combo > maxCombo) maxCombo = combo;
+
+        swipeBatchCount++;
+        swipeBatchTimer = 0.16;
+
+        // Time Blade perk: brief gravity slow on 2+ slices
+        if (selectedBlade === 'time' && swipeBatchCount >= 2) {
+          timeBladeSlow = 1.4;
+        }
+
+        // Hit-Stop & Shockwave on big 4+ combos
+        if (combo >= 4 && (combo % 4 === 0 || swipeBatchCount >= 4)) {
+          hitStop = 0.04;
+          addShockwave(f.x, f.y, combo >= 20 ? '#e879f9' : combo >= 10 ? '#38bdf8' : '#fb923c', 145);
+          shakeIntensity = Math.max(shakeIntensity, 8);
+        }
+
+        // Fever Meter gain
+        if (feverTimer <= 0) {
+          feverMeter = Math.min(100, feverMeter + (isPerfect ? 9 : 6));
+          if (feverMeter >= 100) triggerFeverMode();
+          updateFeverUI();
+        }
+
+        // Special Power-Up Handling
+        if (f.special) {
+          if (f.special === 'freeze') {
+            freezeTimer = 5.0;
+            sound.playPowerup('good');
+            addJuiceParticles(f.x, f.y, '#38bdf8', 24, 300);
+            addShockwave(f.x, f.y, '#38bdf8', 160);
+            addFloatingText(f.x, f.y, 'FREEZE 5s!', '#7dd3fc', 26);
+          } else if (f.special === 'frenzy') {
+            sound.playPowerup('fever');
+            addJuiceParticles(f.x, f.y, '#facc15', 28, 340);
+            addShockwave(f.x, f.y, '#facc15', 240);
+            addFloatingText(f.x, f.y, 'FRENZY CLEAR!', '#fde047', 28);
+            // Auto-slice every other non-bomb fruit on screen
+            for (let k = fruits.length - 1; k >= 0; k--) {
+              if (!fruits[k].isBomb && !fruits[k].sliced) {
+                sliceFruit(fruits[k], k, Math.random() * Math.PI, false, true);
+              }
+            }
+          } else if (f.special === 'shield') {
+            hasShield = true;
+            sound.playPowerup('good');
+            addJuiceParticles(f.x, f.y, '#10b981', 24, 280);
+            addShockwave(f.x, f.y, '#10b981', 150);
+            addFloatingText(f.x, f.y, 'SHIELD READY!', '#6ee7b7', 26);
+            renderLivesHUD();
+          } else if (f.special === 'cursed') {
+            cursedTimer = 10.0;
+            sound.playPowerup('cursed');
+            addJuiceParticles(f.x, f.y, '#a855f7', 26, 320);
+            addShockwave(f.x, f.y, '#a855f7', 165);
+            addFloatingText(f.x, f.y, 'CURSED ×3 PTS!', '#d8b4fe', 26);
+          }
+          addScore(25);
+          return;
+        }
+
+        // Order Rush Recipe Check
+        if (selectedMode === 'rush') {
+          const item = recipe.find(r => r.key === f.kind && r.current < r.target);
+          if (item) {
+            item.current++;
+            rushStreak++;
+            timer = Math.min(99, timer + 1.5);
+            addFloatingText(f.x, f.y - 26, '+1.5s', '#4ade80', 18);
+            if (recipe.every(r => r.current >= r.target)) {
+              sound.playPowerup('fever');
+              addScore(75);
+              timer = Math.min(99, timer + 6);
+              addFloatingText(W / 2, H * 0.25, 'RECIPE DONE! +75 & +6s', '#fde047', 28);
+              generateRecipe();
+            } else {
+              renderRecipeHUD();
+            }
+          } else {
+            rushStreak = 0;
+          }
+        }
+
+        // Split into two tumbling halves
+        const info = FRUIT_TYPES[f.kind];
+        const perp = angle + Math.PI / 2;
+        [-1, 1].forEach(side => {
+          halves.push({
+            x: f.x,
+            y: f.y,
+            vx: f.vx + Math.cos(perp) * side * 120,
+            vy: f.vy - 90 + Math.sin(perp) * side * 40,
+            r: f.r,
+            rot: angle,
+            vRot: side * (3.5 + Math.random() * 2.5),
+            side,
+            kind: f.kind,
+            life: 1.5
+          });
+        });
+
+        // Score & Audio
+        let pts = 10 + Math.min(20, Math.floor(combo / 2) * 2);
+        if (isPerfect && !fromFrenzy) {
+          pts *= 2;
+          perfectCount++;
+          sound.playPerfect();
+          addJuiceParticles(f.x, f.y, '#fde047', 16, 280);
+          addFloatingText(f.x, f.y - 16, `PERFECT! +${pts}`, '#fde047', 22);
+        } else {
+          sound.playSlice(combo);
+          addFloatingText(f.x, f.y, `+${pts}`, info.juice, 19);
+        }
+        addJuiceParticles(f.x, f.y, info.juice, 14, 250);
+        addScore(pts);
+      }
+
+      function triggerFeverMode() {
+        feverTimer = 6.0;
+        feverMeter = 100;
+        sound.playPowerup('fever');
+        addShockwave(W / 2, H / 2, '#f472b6', Math.max(W, H) * 0.65);
+        addFloatingText(W / 2, H * 0.35, '⚡ FEVER MODE! ⚡', '#f472b6', 36);
+        shakeIntensity = 14;
+        // Immediately burst a celebratory wave
+        for (let i = 0; i < 4; i++) {
+          setTimeout(() => {
+            if (state === 'playing') spawnFruit();
+          }, i * 110);
+        }
+      }
+
+      function updateFeverUI() {
+        const pct = feverTimer > 0 ? (feverTimer / 6.0) * 100 : feverMeter;
+        feverBar.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+        if (feverTimer > 0) {
+          feverLabel.classList.add('fever-pulse', 'text-fuchsia-300');
+          feverLabel.innerHTML = `<span>🔥</span><span>FEVER ${feverTimer.toFixed(1)}s</span>`;
+        } else {
+          feverLabel.classList.remove('fever-pulse', 'text-fuchsia-300');
+          feverLabel.innerHTML = `<span>⚡</span><span>Fever Meter</span>`;
+        }
+      }
+
+      // ============================================================
+      // 9. UPDATE LOOP
+      // ============================================================
+      let lastTime = performance.now();
+
+      function update(dt) {
+        // Ambient background always drifts
+        for (const a of ambientParticles) {
+          a.x += (a.vx + Math.sin(a.phase) * 8) * dt;
+          a.y += a.vy * dt;
+          a.phase += dt * 1.4;
+          if (a.y > H + 10) { a.y = -10; a.x = Math.random() * W; }
+          if (a.x < -10) a.x = W + 10;
+          if (a.x > W + 10) a.x = -10;
+        }
+
+        if (state !== 'playing' || isPaused) return;
+
+        // Hit-Stop freeze frame
+        if (hitStop > 0) {
+          hitStop -= dt;
+          return;
+        }
+
+        // Decay screen shake
+        shakeIntensity *= Math.pow(0.001, dt);
+        if (shakeIntensity < 0.2) shakeIntensity = 0;
+
+        // Timers
+        if (freezeTimer > 0) freezeTimer = Math.max(0, freezeTimer - dt);
+        if (cursedTimer > 0) cursedTimer = Math.max(0, cursedTimer - dt);
+        if (timeBladeSlow > 0) timeBladeSlow = Math.max(0, timeBladeSlow - dt);
+        if (feverTimer > 0) {
+          feverTimer = Math.max(0, feverTimer - dt);
+          if (feverTimer === 0) feverMeter = 0;
+        }
+        if (swipeBatchTimer > 0) {
+          swipeBatchTimer -= dt;
+          if (swipeBatchTimer <= 0) swipeBatchCount = 0;
+        }
+
+        // Reset combo if idle
+        if (combo > 0 && performance.now() / 1000 - lastSliceTime > comboWindow) {
+          combo = 0;
+        }
+
+        // Mode Timer
+        if (selectedMode === 'zen' || selectedMode === 'rush') {
+          timer = Math.max(0, timer - dt);
+          timerBox.textContent = Math.ceil(timer) + 's';
+          timerBox.classList.toggle('text-rose-400', timer <= 10);
+          if (timer <= 0) {
+            endGame(selectedMode === 'zen' ? 'Zen Flow Complete!' : 'Time Up!');
+            return;
+          }
+        }
+
+        // Dynamic gravity / time scale
+        let timeScale = 1.0;
+        if (freezeTimer > 0) timeScale *= 0.45;
+        if (timeBladeSlow > 0) timeScale *= 0.72;
+        if (cursedTimer > 0) timeScale *= 1.3;
+
+        const g = 460 * timeScale;
+
+        // Spawning
+        spawnTimer -= dt * (feverTimer > 0 ? 1.55 : 1.0);
+        if (spawnTimer <= 0) {
+          spawnWave();
+          spawnTimer = feverTimer > 0 ? 1.05 + Math.random() * 0.45 : 2.0 + Math.random() * 0.9;
+        }
+
+        // Boss Fruit timer
+        bossCooldown -= dt;
+        if (bossCooldown <= 0) {
+          spawnFruit({ isBoss: true });
+          bossCooldown = 28 + Math.random() * 8;
+          addFloatingText(W / 2, H * 0.18, '👑 BOSS FRUIT INCOMING!', '#fde047', 26);
+        }
+
+        // Magnet Blade Perk: gently pull nearby non-bomb fruits together
+        if (selectedBlade === 'magnet') {
+          for (let i = 0; i < fruits.length; i++) {
+            const a = fruits[i];
+            if (a.isBomb || a.isBoss) continue;
+            for (let j = i + 1; j < fruits.length; j++) {
+              const b = fruits[j];
+              if (b.isBomb || b.isBoss) continue;
+              const dx = b.x - a.x;
+              const dy = b.y - a.y;
+              const d = Math.hypot(dx, dy);
+              if (d > 20 && d < 240) {
+                const pull = 38 * dt;
+                a.vx += (dx / d) * pull;
+                a.vy += (dy / d) * pull;
+                b.vx -= (dx / d) * pull;
+                b.vy -= (dy / d) * pull;
+              }
+            }
+          }
+        }
+
+        // Update Fruits
+        for (let i = fruits.length - 1; i >= 0; i--) {
+          const f = fruits[i];
+          if (f.hitCooldown > 0) f.hitCooldown -= dt;
+          f.vy += g * dt;
+          f.x += f.vx * dt * timeScale;
+          f.y += f.vy * dt * timeScale;
+          f.rot += f.vRot * dt * timeScale;
+
+          if (f.y < H - 10) f.hasEnteredScreen = true;
+
+          // Missed fruit check (Classic mode only, regular fruits only)
+          if (f.hasEnteredScreen && f.y > H + f.r + 30) {
+            fruits.splice(i, 1);
+            if (selectedMode === 'classic' && !f.isBomb && !f.special && !f.isBoss && feverTimer <= 0) {
+              lives--;
+              combo = 0;
+              renderLivesHUD();
+              addFloatingText(Math.max(70, Math.min(W - 70, f.x)), H - 40, 'MISSED! -1', '#f87171', 22);
+              if (lives <= 0) endGame('Too Many Missed Fruits!');
+            }
+          }
+        }
+
+        // Update Sliced Halves
+        for (let i = halves.length - 1; i >= 0; i--) {
+          const h = halves[i];
+          h.vy += 680 * dt;
+          h.x += h.vx * dt;
+          h.y += h.vy * dt;
+          h.rot += h.vRot * dt;
+          h.life -= dt * 0.9;
+          if (h.life <= 0 || h.y > H + 120) halves.splice(i, 1);
+        }
+
+        // Update Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.vy += 460 * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.life -= dt;
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        // Update Shockwaves
+        for (let i = shockwaves.length - 1; i >= 0; i--) {
+          const s = shockwaves[i];
+          s.life -= dt;
+          s.r += (s.maxR - s.r) * Math.min(1, dt * 11);
+          if (s.life <= 0) shockwaves.splice(i, 1);
+        }
+
+        // Update Floating Texts
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+          const t = floatingTexts[i];
+          t.y += t.vy * dt;
+          t.vy *= 0.95;
+          t.life -= dt;
+          if (t.life <= 0) floatingTexts.splice(i, 1);
+        }
+
+        // Update Blade Trail
+        for (let i = trail.length - 1; i >= 0; i--) {
+          trail[i].life -= dt;
+          if (trail[i].life <= 0) trail.splice(i, 1);
+        }
+
+        // Sync HUD Badges
+        if (combo >= 2) {
+          comboBadge.classList.remove('hidden');
+          comboBadge.classList.add('flex');
+          const tier = combo >= 20 ? { icon: '🌈', label: 'RAINBOW', cls: 'text-fuchsia-300' }
+            : combo >= 10 ? { icon: '⚡', label: 'LIGHTNING', cls: 'text-sky-300' }
+            : combo >= 5 ? { icon: '🔥', label: 'FIRE', cls: 'text-orange-300' }
+            : { icon: '⚔️', label: 'COMBO', cls: 'text-amber-300' };
+          comboTierIcon.textContent = tier.icon;
+          comboText.textContent = `×${combo} ${tier.label}`;
+          comboText.className = tier.cls;
+        } else {
+          comboBadge.classList.add('hidden');
+          comboBadge.classList.remove('flex');
+        }
+
+        multiplierBadge.classList.toggle('hidden', cursedTimer <= 0);
+        updateFeverUI();
+
+        // Active Power-Up Pills
+        const pills = [];
+        if (freezeTimer > 0) pills.push(`<span class="rounded-full border border-sky-400/40 bg-sky-500/20 px-2 py-0.5 text-[11px] font-bold text-sky-200 backdrop-blur-md">❄️ ${freezeTimer.toFixed(1)}s</span>`);
+        if (cursedTimer > 0) pills.push(`<span class="rounded-full border border-purple-400/40 bg-purple-500/20 px-2 py-0.5 text-[11px] font-bold text-purple-200 backdrop-blur-md">🟣 ×3 ${cursedTimer.toFixed(1)}s</span>`);
+        if (timeBladeSlow > 0) pills.push(`<span class="rounded-full border border-amber-400/40 bg-amber-500/20 px-2 py-0.5 text-[11px] font-bold text-amber-200 backdrop-blur-md">⏳ Slow</span>`);
+        powerupPills.innerHTML = pills.join('');
+
+        // Screen Edge Vignette
+        if (feverTimer > 0) {
+          vignette.style.opacity = '1';
+          vignette.style.boxShadow = 'inset 0 0 95px rgba(232, 121, 249, 0.55)';
+        } else if (freezeTimer > 0) {
+          vignette.style.opacity = '1';
+          vignette.style.boxShadow = 'inset 0 0 95px rgba(56, 189, 248, 0.45)';
+        } else if (cursedTimer > 0) {
+          vignette.style.opacity = '1';
+          vignette.style.boxShadow = 'inset 0 0 95px rgba(168, 85, 247, 0.45)';
+        } else {
+          vignette.style.opacity = '0';
+        }
+      }
+
+      // ============================================================
+      // 10. RENDERING
+      // ============================================================
+      function drawBackground() {
+        const bgGrad = ctx.createRadialGradient(W * 0.5, H * 0.3, 40, W * 0.5, H * 0.5, Math.max(W, H) * 0.85);
+        if (feverTimer > 0) {
+          bgGrad.addColorStop(0, '#3b0764');
+          bgGrad.addColorStop(0.55, '#1e1b4b');
+          bgGrad.addColorStop(1, '#09090b');
+        } else if (freezeTimer > 0) {
+          bgGrad.addColorStop(0, '#0c4a6e');
+          bgGrad.addColorStop(0.55, '#0f172a');
+          bgGrad.addColorStop(1, '#020617');
+        } else {
+          bgGrad.addColorStop(0, '#1e293b');
+          bgGrad.addColorStop(0.55, '#0f172a');
+          bgGrad.addColorStop(1, '#060913');
+        }
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, W, H);
+
+        // Ambient floating dojo dust / sakura petals
+        for (const a of ambientParticles) {
+          ctx.save();
+          ctx.globalAlpha = a.alpha;
+          ctx.fillStyle = feverTimer > 0 ? '#f472b6' : freezeTimer > 0 ? '#7dd3fc' : '#fda4af';
+          ctx.beginPath();
+          ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      function drawFruit(f) {
+        ctx.save();
+        ctx.translate(f.x, f.y);
+        ctx.rotate(f.rot);
+
+        // Bomb or Golden Piñata (during Fever Mode)
+        if (f.isBomb) {
+          if (feverTimer > 0) {
+            ctx.shadowColor = '#facc15';
+            ctx.shadowBlur = 22;
+            const pg = ctx.createRadialGradient(-f.r * 0.3, -f.r * 0.3, 4, 0, 0, f.r);
+            pg.addColorStop(0, '#fef08a');
+            pg.addColorStop(0.6, '#f59e0b');
+            pg.addColorStop(1, '#b45309');
+            ctx.fillStyle = pg;
+            ctx.beginPath();
+            ctx.arc(0, 0, f.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.font = `${Math.round(f.r * 1.1)}px serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('🎉', 0, 2);
+          } else {
+            ctx.shadowColor = '#ef4444';
+            ctx.shadowBlur = 16;
+            const bg = ctx.createRadialGradient(-f.r * 0.3, -f.r * 0.3, 4, 0, 0, f.r);
+            bg.addColorStop(0, '#475569');
+            bg.addColorStop(0.65, '#1e293b');
+            bg.addColorStop(1, '#020617');
+            ctx.fillStyle = bg;
+            ctx.beginPath();
+            ctx.arc(0, 0, f.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+            ctx.font = `${Math.round(f.r * 1.15)}px serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('💣', 0, 2);
+          }
+          ctx.restore();
+          return;
+        }
+
+        // Special Power-Up Fruits
+        if (f.special) {
+          const spMap = {
+            freeze: { color: '#38bdf8', glow: '#0ea5e9', icon: '❄️' },
+            frenzy: { color: '#facc15', glow: '#eab308', icon: '⭐' },
+            shield: { color: '#10b981', glow: '#059669', icon: '🛡️' },
+            cursed: { color: '#a855f7', glow: '#7e22ce', icon: '🟣' }
+          };
+          const sp = spMap[f.special];
+          ctx.shadowColor = sp.glow;
+          ctx.shadowBlur = 24;
+          ctx.fillStyle = sp.color;
+          ctx.beginPath();
+          ctx.arc(0, 0, f.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = '#ffffff';
+          ctx.stroke();
+          ctx.font = `${Math.round(f.r * 1.1)}px serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(sp.icon, 0, 2);
+          ctx.restore();
+          return;
+        }
+
+        // Regular or Boss Fruit (Custom Realistic Illustrations)
+        if (f.isBoss) {
+          ctx.shadowColor = '#facc15';
+          ctx.shadowBlur = 28;
+        }
+        drawRealisticFruitShape(ctx, f.kind, f.r);
+        ctx.shadowBlur = 0;
+
+        // Boss HP Ring
+        if (f.isBoss) {
+          ctx.rotate(-f.rot);
+          ctx.strokeStyle = 'rgba(0,0,0,0.45)';
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.arc(0, 0, f.r + 12, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 7;
+          const frac = Math.max(0, f.bossHp / f.bossMaxHp);
+          ctx.beginPath();
+          ctx.arc(0, 0, f.r + 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      // Detailed procedural vector illustrations for realistic fruits
+      function drawRealisticFruitShape(c, kind, r) {
+        if (kind === 'watermelon') {
+          // Outer dark green gradient shell
+          const grad = c.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+          grad.addColorStop(0, '#4ade80');
+          grad.addColorStop(0.55, '#16a34a');
+          grad.addColorStop(1, '#14532d');
+          c.fillStyle = grad;
+          c.beginPath();
+          c.arc(0, 0, r, 0, Math.PI * 2);
+          c.fill();
+
+          // Classic darker tiger stripes
+          c.save();
+          c.beginPath();
+          c.arc(0, 0, r, 0, Math.PI * 2);
+          c.clip();
+          c.strokeStyle = 'rgba(5, 46, 22, 0.55)';
+          c.lineWidth = r * 0.16;
+          c.lineCap = 'round';
+          for (let i = -2; i <= 2; i++) {
+            c.beginPath();
+            c.ellipse(i * r * 0.42, 0, r * 0.32, r * 1.1, 0, 0, Math.PI * 2);
+            c.stroke();
+          }
+          c.restore();
+
+          // Glossy highlight
+          c.fillStyle = 'rgba(255,255,255,0.28)';
+          c.beginPath();
+          c.ellipse(-r * 0.32, -r * 0.32, r * 0.32, r * 0.14, -Math.PI / 4, 0, Math.PI * 2);
+          c.fill();
+        } else if (kind === 'orange') {
+          // Vibrant citrus gradient
+          const grad = c.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.1, 0, 0, r);
+          grad.addColorStop(0, '#fde047');
+          grad.addColorStop(0.35, '#fb923c');
+          grad.addColorStop(1, '#c2410c');
+          c.fillStyle = grad;
+          c.beginPath();
+          c.arc(0, 0, r, 0, Math.PI * 2);
+          c.fill();
+
+          // Subtle peel dimples
+          c.fillStyle = 'rgba(154, 52, 18, 0.28)';
+          for (let i = 0; i < 14; i++) {
+            const a = (i * 2.39996);
+            const dist = Math.sqrt(i / 14) * r * 0.78;
+            c.beginPath();
+            c.arc(Math.cos(a) * dist, Math.sin(a) * dist, Math.max(1.2, r * 0.04), 0, Math.PI * 2);
+            c.fill();
+          }
+
+          // Top navel/stem + tiny leaf
+          c.fillStyle = '#4d7c0f';
+          c.beginPath();
+          c.arc(0, -r * 0.76, r * 0.1, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = '#22c55e';
+          c.beginPath();
+          c.ellipse(r * 0.22, -r * 0.88, r * 0.26, r * 0.12, -0.45, 0, Math.PI * 2);
+          c.fill();
+
+          // Gloss
+          c.fillStyle = 'rgba(255,255,255,0.3)';
+          c.beginPath();
+          c.ellipse(-r * 0.3, -r * 0.32, r * 0.28, r * 0.13, -Math.PI / 4, 0, Math.PI * 2);
+          c.fill();
+        } else if (kind === 'strawberry') {
+          // Plump berry body
+          const grad = c.createRadialGradient(-r * 0.2, -r * 0.25, r * 0.1, 0, r * 0.1, r * 1.15);
+          grad.addColorStop(0, '#fb7185');
+          grad.addColorStop(0.5, '#e11d48');
+          grad.addColorStop(1, '#881337');
+          c.fillStyle = grad;
+          c.beginPath();
+          c.moveTo(0, r * 1.05);
+          c.bezierCurveTo(-r * 0.98, r * 0.38, -r * 0.96, -r * 0.72, 0, -r * 0.56);
+          c.bezierCurveTo(r * 0.96, -r * 0.72, r * 0.98, r * 0.38, 0, r * 1.05);
+          c.closePath();
+          c.fill();
+
+          // Golden achenes (seeds)
+          c.fillStyle = '#fde68a';
+          const seeds = [
+            [-0.4, -0.2], [0, -0.24], [0.4, -0.2],
+            [-0.5, 0.12], [-0.18, 0.1], [0.18, 0.1], [0.5, 0.12],
+            [-0.32, 0.44], [0, 0.46], [0.32, 0.44],
+            [-0.14, 0.72], [0.14, 0.72]
+          ];
+          for (const [sx, sy] of seeds) {
+            c.beginPath();
+            c.ellipse(sx * r, sy * r, r * 0.045, r * 0.075, 0, 0, Math.PI * 2);
+            c.fill();
+          }
+
+          // Leafy green crown
+          c.fillStyle = '#16a34a';
+          for (let i = -2; i <= 2; i++) {
+            c.save();
+            c.translate(0, -r * 0.56);
+            c.rotate(i * 0.42);
+            c.beginPath();
+            c.ellipse(0, -r * 0.16, r * 0.18, r * 0.36, 0, 0, Math.PI * 2);
+            c.fill();
+            c.restore();
+          }
+          // Stem
+          c.strokeStyle = '#15803d';
+          c.lineWidth = r * 0.11;
+          c.lineCap = 'round';
+          c.beginPath();
+          c.moveTo(0, -r * 0.58);
+          c.lineTo(r * 0.06, -r * 1.02);
+          c.stroke();
+
+          // Gloss
+          c.fillStyle = 'rgba(255,255,255,0.28)';
+          c.beginPath();
+          c.ellipse(-r * 0.3, -r * 0.18, r * 0.18, r * 0.09, -0.6, 0, Math.PI * 2);
+          c.fill();
+        } else if (kind === 'mango') {
+          // Golden-to-red mango gradient
+          const grad = c.createRadialGradient(-r * 0.25, -r * 0.3, r * 0.1, 0, 0, r * 1.15);
+          grad.addColorStop(0, '#fef08a');
+          grad.addColorStop(0.45, '#f59e0b');
+          grad.addColorStop(0.88, '#ea580c');
+          grad.addColorStop(1, '#be123c');
+          c.fillStyle = grad;
+          c.beginPath();
+          c.moveTo(0, -r * 0.92);
+          c.bezierCurveTo(r * 0.95, -r * 0.72, r * 1.02, r * 0.65, r * 0.15, r * 0.98);
+          c.bezierCurveTo(-r * 0.75, r * 1.05, -r * 0.98, -r * 0.1, -r * 0.52, -r * 0.68);
+          c.bezierCurveTo(-r * 0.3, -r * 0.95, -r * 0.1, -r * 0.95, 0, -r * 0.92);
+          c.closePath();
+          c.fill();
+
+          // Stem & leaf
+          c.strokeStyle = '#713f12';
+          c.lineWidth = r * 0.1;
+          c.lineCap = 'round';
+          c.beginPath();
+          c.moveTo(-r * 0.04, -r * 0.88);
+          c.lineTo(r * 0.08, -r * 1.14);
+          c.stroke();
+
+          c.fillStyle = '#22c55e';
+          c.beginPath();
+          c.ellipse(r * 0.34, -r * 0.98, r * 0.34, r * 0.13, -0.35, 0, Math.PI * 2);
+          c.fill();
+
+          // Gloss
+          c.fillStyle = 'rgba(255,255,255,0.3)';
+          c.beginPath();
+          c.ellipse(-r * 0.28, -r * 0.28, r * 0.28, r * 0.12, -0.7, 0, Math.PI * 2);
+          c.fill();
+        } else if (kind === 'kiwi') {
+          // Fuzzy brown outer skin
+          const grad = c.createRadialGradient(-r * 0.2, -r * 0.2, r * 0.1, 0, 0, r);
+          grad.addColorStop(0, '#a16207');
+          grad.addColorStop(0.65, '#78350f');
+          grad.addColorStop(1, '#451a03');
+          c.fillStyle = grad;
+          c.beginPath();
+          c.ellipse(0, 0, r * 0.92, r * 1.02, 0, 0, Math.PI * 2);
+          c.fill();
+
+          // Subtle fuzzy hair dots
+          c.strokeStyle = 'rgba(217, 119, 6, 0.32)';
+          c.lineWidth = 1.5;
+          for (let i = 0; i < 16; i++) {
+            const a = (Math.PI * 2 / 16) * i;
+            c.beginPath();
+            c.moveTo(Math.cos(a) * r * 0.82, Math.sin(a) * r * 0.92);
+            c.lineTo(Math.cos(a) * r * 0.97, Math.sin(a) * r * 1.06);
+            c.stroke();
+          }
+
+          // Gloss
+          c.fillStyle = 'rgba(255,255,255,0.18)';
+          c.beginPath();
+          c.ellipse(-r * 0.25, -r * 0.3, r * 0.26, r * 0.13, -0.6, 0, Math.PI * 2);
+          c.fill();
+        } else if (kind === 'pineapple') {
+          // Spiky green crown on top
+          c.fillStyle = '#15803d';
+          for (let i = -2; i <= 2; i++) {
+            c.save();
+            c.translate(0, -r * 0.58);
+            c.rotate(i * 0.28);
+            c.beginPath();
+            c.moveTo(-r * 0.16, 0);
+            c.lineTo(0, -r * 0.68 + Math.abs(i) * r * 0.1);
+            c.lineTo(r * 0.16, 0);
+            c.closePath();
+            c.fill();
+            c.restore();
+          }
+
+          // Golden oval body
+          const grad = c.createRadialGradient(-r * 0.25, -r * 0.15, r * 0.1, 0, r * 0.12, r * 0.95);
+          grad.addColorStop(0, '#fde047');
+          grad.addColorStop(0.6, '#eab308');
+          grad.addColorStop(1, '#a16207');
+          c.fillStyle = grad;
+          c.beginPath();
+          c.ellipse(0, r * 0.14, r * 0.78, r * 0.9, 0, 0, Math.PI * 2);
+          c.fill();
+
+          // Diamond cross-hatch pattern
+          c.save();
+          c.beginPath();
+          c.ellipse(0, r * 0.14, r * 0.78, r * 0.9, 0, 0, Math.PI * 2);
+          c.clip();
+          c.strokeStyle = 'rgba(120, 53, 15, 0.45)';
+          c.lineWidth = Math.max(1.5, r * 0.055);
+          for (let i = -3; i <= 3; i++) {
+            c.beginPath();
+            c.moveTo(i * r * 0.42 - r, -r);
+            c.lineTo(i * r * 0.42 + r, r * 1.3);
+            c.stroke();
+            c.beginPath();
+            c.moveTo(i * r * 0.42 + r, -r);
+            c.lineTo(i * r * 0.42 - r, r * 1.3);
+            c.stroke();
+          }
+          c.restore();
+
+          // Gloss
+          c.fillStyle = 'rgba(255,255,255,0.24)';
+          c.beginPath();
+          c.ellipse(-r * 0.26, -r * 0.12, r * 0.2, r * 0.12, -0.5, 0, Math.PI * 2);
+          c.fill();
+        }
+      }
+
+      function drawHalf(h) {
+        const info = FRUIT_TYPES[h.kind];
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, h.life));
+        ctx.translate(h.x, h.y);
+        ctx.rotate(h.rot);
+
+        // Clip to half circle
+        ctx.beginPath();
+        if (h.side === -1) ctx.arc(0, 0, h.r, 0, Math.PI);
+        else ctx.arc(0, 0, h.r, Math.PI, Math.PI * 2);
+        ctx.closePath();
+        ctx.clip();
+
+        // Outer rind
+        ctx.fillStyle = info.rind;
+        ctx.beginPath();
+        ctx.arc(0, 0, h.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // White pith ring for watermelon & orange
+        if (h.kind === 'watermelon' || h.kind === 'orange') {
+          ctx.fillStyle = '#fefce8';
+          ctx.beginPath();
+          ctx.arc(0, 0, h.r * 0.88, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Juicy inner flesh
+        ctx.fillStyle = info.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, h.r * 0.8, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Inside details (seeds / segments / core)
+        if (h.kind === 'watermelon') {
+          ctx.fillStyle = '#1c1917';
+          for (let i = 0; i < 8; i++) {
+            const a = (Math.PI * 2 / 8) * i;
+            ctx.beginPath();
+            ctx.ellipse(Math.cos(a) * h.r * 0.48, Math.sin(a) * h.r * 0.48, h.r * 0.05, h.r * 0.09, a, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (h.kind === 'orange') {
+          ctx.strokeStyle = 'rgba(255, 251, 235, 0.85)';
+          ctx.lineWidth = Math.max(1.5, h.r * 0.06);
+          for (let i = 0; i < 8; i++) {
+            const a = (Math.PI * 2 / 8) * i;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(Math.cos(a) * h.r * 0.8, Math.sin(a) * h.r * 0.8);
+            ctx.stroke();
+          }
+        } else if (h.kind === 'kiwi') {
+          ctx.fillStyle = '#ecfccb';
+          ctx.beginPath();
+          ctx.arc(0, 0, h.r * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#1c1917';
+          for (let i = 0; i < 12; i++) {
+            const a = (Math.PI * 2 / 12) * i;
+            ctx.beginPath();
+            ctx.arc(Math.cos(a) * h.r * 0.42, Math.sin(a) * h.r * 0.42, h.r * 0.045, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawTrail() {
+        if (trail.length < 2) return;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+
+        const isRainbow = combo >= 20;
+        const isLightning = combo >= 10 && combo < 20;
+        const isFire = combo >= 5 && combo < 10;
+
+        for (let i = 1; i < trail.length; i++) {
+          const p0 = trail[i - 1];
+          const p1 = trail[i];
+          const t = p1.life / p1.maxLife;
+          const width = Math.max(1.5, 16 * t);
+
+          ctx.beginPath();
+          ctx.moveTo(p0.x, p0.y);
+          if (isLightning) {
+            const jx = (Math.random() - 0.5) * 14 * t;
+            const jy = (Math.random() - 0.5) * 14 * t;
+            ctx.lineTo((p0.x + p1.x) / 2 + jx, (p0.y + p1.y) / 2 + jy);
+          }
+          ctx.lineTo(p1.x, p1.y);
+
+          if (isRainbow) {
+            ctx.strokeStyle = `hsl(${(performance.now() * 0.4 + i * 24) % 360}, 95%, 65%)`;
+            ctx.shadowColor = ctx.strokeStyle;
+            ctx.shadowBlur = 18;
+          } else if (isLightning) {
+            ctx.strokeStyle = i % 2 === 0 ? '#38bdf8' : '#fef08a';
+            ctx.shadowColor = '#38bdf8';
+            ctx.shadowBlur = 20;
+          } else if (isFire) {
+            ctx.strokeStyle = t > 0.5 ? '#facc15' : '#f97316';
+            ctx.shadowColor = '#ef4444';
+            ctx.shadowBlur = 16;
+          } else {
+            ctx.strokeStyle = `rgba(224, 242, 254, ${t * 0.92})`;
+            ctx.shadowColor = '#38bdf8';
+            ctx.shadowBlur = 10;
+          }
+
+          ctx.lineWidth = width;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      function render() {
+        ctx.save();
+        if (shakeIntensity > 0) {
+          ctx.translate((Math.random() - 0.5) * shakeIntensity, (Math.random() - 0.5) * shakeIntensity);
+        }
+
+        drawBackground();
+
+        // Shockwaves
+        for (const s of shockwaves) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, s.life / s.maxLife);
+          ctx.strokeStyle = s.color;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Halves
+        for (const h of halves) drawHalf(h);
+
+        // Fruits
+        for (const f of fruits) drawFruit(f);
+
+        // Juice Particles
+        for (const p of particles) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Blade Trail
+        drawTrail();
+
+        // Floating Texts
+        for (const t of floatingTexts) {
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, Math.min(1, t.life / t.maxLife * 1.3));
+          ctx.font = `900 ${t.size}px Outfit, Inter, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = t.color;
+          ctx.shadowColor = 'rgba(0,0,0,0.8)';
+          ctx.shadowBlur = 8;
+          ctx.fillText(t.text, t.x, t.y);
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
+
+      function loop(now) {
+        const dt = Math.min(0.05, (now - lastTime) / 1000);
+        lastTime = now;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
