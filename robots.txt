@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://fruit-slice-jtbu.vercel.app/sitemap.xml
